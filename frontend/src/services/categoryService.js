@@ -1,28 +1,19 @@
-const API_BASE_URL = "http://127.0.0.1:8000";
+import { apiRequest } from "./api";
 
-async function apiRequest(endpoint, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-    ...options,
-  });
+// GET kategori
+export async function getCategories(type) {
+  const queryParams = new URLSearchParams();
 
-  const data = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    throw new Error(data?.detail || `Request gagal (${response.status})`);
+  if (type) {
+    queryParams.append("type", type);
   }
 
-  return data;
+  const query = queryParams.toString();
+
+  return apiRequest(`/categories${query ? `?${query}` : ""}`);
 }
 
-export async function getCategories(type = null) {
-  const query = type ? `?type=${encodeURIComponent(type)}` : "";
-  return apiRequest(`/categories${query}`);
-}
-
+// POST kategori baru
 export async function createCategory(categoryData) {
   return apiRequest("/categories", {
     method: "POST",
@@ -30,6 +21,7 @@ export async function createCategory(categoryData) {
   });
 }
 
+// PUT update kategori
 export async function updateCategory(id, categoryData) {
   return apiRequest(`/categories/${id}`, {
     method: "PUT",
@@ -37,6 +29,7 @@ export async function updateCategory(id, categoryData) {
   });
 }
 
+// DELETE kategori
 export async function deleteCategory(id) {
   return apiRequest(`/categories/${id}`, {
     method: "DELETE",

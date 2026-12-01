@@ -1,30 +1,28 @@
-const API_BASE_URL = "http://127.0.0.1:8000";
+import { apiRequest, apiDownload } from "./api";
 
-// ================================
-// BACKUP EXPORT
-// ================================
+// ===============================
+// EXPORT BACKUP
+// ===============================
 
 export async function downloadBackup() {
-  const response = await fetch(`${API_BASE_URL}/backup/export`);
+  const response = await apiDownload("/backup/export");
 
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => null);
-    throw new Error(errorData?.detail || "Gagal membuat backup data.");
-  }
-
-  // Ambil file backup sebagai Blob
   const blob = await response.blob();
 
-  // Ambil nama file dari response backend
-  const disposition = response.headers.get("content-disposition");
+  const contentDisposition = response.headers.get("Content-Disposition");
 
-  const filenameMatch = disposition?.match(/filename="?([^"]+)"?/);
+  let filename = "yudis-finance-backup.json";
 
-  const filename =
-    filenameMatch?.[1] || `yudis-finance-backup-${Date.now()}.json`;
+  if (contentDisposition) {
+    const match = contentDisposition.match(/filename="?([^"]+)"?/i);
 
-  // Buat link download sementara
+    if (match && match[1]) {
+      filename = match[1];
+    }
+  }
+
   const downloadUrl = window.URL.createObjectURL(blob);
+
   const link = document.createElement("a");
 
   link.href = downloadUrl;
@@ -34,40 +32,18 @@ export async function downloadBackup() {
   link.click();
   link.remove();
 
-  // Bersihkan URL sementara
   window.URL.revokeObjectURL(downloadUrl);
-
-  return filename;
 }
 
-// ================================
-// BACKUP RESTORE
-// ================================
+// ===============================
+// RESTORE BACKUP
+// ===============================
 
 export async function restoreBackup(backupData) {
-  const response = await fetch(`${API_BASE_URL}/backup/restore`, {
+  return apiRequest("/backup/restore", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
     body: JSON.stringify({
       backup: backupData,
     }),
   });
-
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => null);
-
-    let message = "Gagal melakukan restore data.";
-
-    if (typeof errorData?.detail === "string") {
-      message = errorData.detail;
-    } else if (Array.isArray(errorData?.detail)) {
-      message = errorData.detail.map((item) => item.msg).join(", ");
-    }
-
-    throw new Error(message);
-  }
-
-  return response.json();
 }

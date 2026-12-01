@@ -1,12 +1,26 @@
 import { useEffect, useState } from "react";
-import { NavLink, Routes, Route, useNavigate } from "react-router-dom";
+import {
+  NavLink,
+  Routes,
+  Route,
+  useNavigate,
+  Navigate,
+} from "react-router-dom";
 
 import RealSavingsPage from "./pages/SavingsPage";
 import RealTransactionsPage from "./pages/TransactionsPage";
 import ReportsPage from "./pages/ReportsPage";
-import { getDashboardSummary } from "./services/dashboardService";
 import CategoriesPage from "./pages/CategoriesPage";
 import SettingsPage from "./pages/SettingsPage";
+import LoginPage from "./pages/LoginPage";
+
+import { getDashboardSummary } from "./services/dashboardService";
+import { getTransactions } from "./services/transactionService";
+import { getCategories } from "./services/categoryService";
+
+import { getCurrentUser, logout } from "./services/authService";
+
+import { isAuthenticated } from "./services/api";
 
 import {
   LayoutDashboard,
@@ -31,6 +45,7 @@ import {
   RefreshCw,
   LoaderCircle,
   ExternalLink,
+  LogOut,
 } from "lucide-react";
 
 // ==============================
@@ -111,7 +126,7 @@ function getTransactionColor(type) {
 // SIDEBAR
 // ==============================
 
-function Sidebar() {
+function Sidebar({ onLogout, username }) {
   return (
     <aside className="fixed left-0 top-0 z-20 hidden h-screen w-64 flex-col border-r border-gray-100 bg-white px-5 py-6 lg:flex">
       <div className="mb-10 flex items-center gap-3 px-2">
@@ -210,6 +225,15 @@ function Sidebar() {
             />
           </a>
         </div>
+
+        {/* LOGOUT SIDEBAR */}
+        <button
+          onClick={onLogout}
+          className="mt-3 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-red-500 transition hover:bg-red-50"
+        >
+          <LogOut size={19} />
+          Logout
+        </button>
       </div>
     </aside>
   );
@@ -219,7 +243,7 @@ function Sidebar() {
 // HEADER DASHBOARD
 // ==============================
 
-function Header({ onRefresh, loading }) {
+function Header({ onRefresh, loading, onLogout, username }) {
   return (
     <header className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
       <div>
@@ -234,7 +258,7 @@ function Header({ onRefresh, loading }) {
         </p>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3">
         <button
           onClick={onRefresh}
           disabled={loading}
@@ -248,20 +272,36 @@ function Header({ onRefresh, loading }) {
           )}
         </button>
 
-        <button className="flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-500 hover:bg-gray-50">
+        <button
+          title="Cari"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-500 hover:bg-gray-50"
+        >
           <Search size={18} />
         </button>
 
-        <button className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-500 hover:bg-gray-50">
+        <button
+          title="Notifikasi"
+          className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-500 hover:bg-gray-50"
+        >
           <Bell size={18} />
         </button>
 
-        <div className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white p-1.5 pr-3">
+        <div className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white p-1.5 pr-2 sm:pr-3">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-700">
-            Y
+            {(username || "Y").charAt(0).toUpperCase()}
           </div>
 
-          <span className="text-sm font-medium text-gray-700">Yudis</span>
+          <span className="hidden max-w-24 truncate text-sm font-medium text-gray-700 sm:block">
+            {username || "Yudis"}
+          </span>
+
+          <button
+            onClick={onLogout}
+            title="Logout"
+            className="ml-1 flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-red-50 hover:text-red-500"
+          >
+            <LogOut size={17} />
+          </button>
         </div>
       </div>
     </header>
@@ -318,7 +358,7 @@ function BalanceCard({ balance, onAddTransaction, onViewReports }) {
 }
 
 // ==============================
-// KARTU RINGKASAN - FIX NOMINAL
+// KARTU RINGKASAN
 // ==============================
 
 function SummaryCards({ summary, monthly }) {
@@ -356,7 +396,6 @@ function SummaryCards({ summary, monthly }) {
             key={card.title}
             className="min-w-0 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5"
           >
-            {/* Judul dan ikon kecil */}
             <div className="flex min-w-0 items-center gap-2">
               <p className="min-w-0 flex-1 text-sm leading-5 text-gray-500">
                 {card.title}
@@ -369,14 +408,12 @@ function SummaryCards({ summary, monthly }) {
               </div>
             </div>
 
-            {/* Nominal tidak boleh turun ke baris berikutnya */}
             <div className="mt-3 min-w-0 overflow-hidden">
               <h3 className="whitespace-nowrap text-base font-bold leading-snug tracking-tight text-gray-900 sm:text-[17px]">
                 {formatRupiah(card.amount)}
               </h3>
             </div>
 
-            {/* Informasi bulanan */}
             <p className="mt-3 min-h-8 break-words text-xs leading-5 text-gray-400">
               {card.subtitle}
             </p>
@@ -430,6 +467,7 @@ function FinanceChart({ chartData = [] }) {
         <div className="mt-6 flex h-56 items-end justify-between gap-2 border-b border-gray-100 px-1 sm:gap-4">
           {chartData.map((data, index) => {
             const incomeHeight = (Number(data.income || 0) / maxValue) * 100;
+
             const expenseHeight = (Number(data.expense || 0) / maxValue) * 100;
 
             return (
@@ -631,10 +669,10 @@ function QuickActions({ onIncome, onExpense, onSavings, onOther }) {
 }
 
 // ==============================
-// DASHBOARD TERHUBUNG API
+// DASHBOARD
 // ==============================
 
-function DashboardPage() {
+function DashboardPage({ username, onLogout }) {
   const navigate = useNavigate();
 
   const [dashboardData, setDashboardData] = useState(null);
@@ -650,26 +688,20 @@ function DashboardPage() {
       const [summaryResponse, transactionResponse, categoryResponse] =
         await Promise.all([
           getDashboardSummary(),
-          fetch("http://127.0.0.1:8000/transactions?limit=5&offset=0"),
-          fetch("http://127.0.0.1:8000/categories"),
+          getTransactions({
+            limit: 5,
+            offset: 0,
+          }),
+          getCategories(),
         ]);
 
-      if (!transactionResponse.ok) {
-        throw new Error("Gagal mengambil transaksi terbaru.");
-      }
+      const transactionList = Array.isArray(transactionResponse)
+        ? transactionResponse
+        : transactionResponse.items || transactionResponse.data || [];
 
-      if (!categoryResponse.ok) {
-        throw new Error("Gagal mengambil kategori.");
-      }
-
-      const transactionData = await transactionResponse.json();
-      const categoryData = await categoryResponse.json();
-
-      const transactionList = Array.isArray(transactionData)
-        ? transactionData
-        : transactionData.items || transactionData.data || [];
-
-      const categories = Array.isArray(categoryData) ? categoryData : [];
+      const categories = Array.isArray(categoryResponse)
+        ? categoryResponse
+        : categoryResponse.items || categoryResponse.data || [];
 
       const enrichedTransactions = transactionList.map((transaction) => {
         const category = categories.find(
@@ -705,7 +737,12 @@ function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-      <Header onRefresh={fetchDashboard} loading={loading} />
+      <Header
+        onRefresh={fetchDashboard}
+        loading={loading}
+        onLogout={onLogout}
+        username={username}
+      />
 
       {error && (
         <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -782,22 +819,129 @@ function DashboardPage() {
 }
 
 // ==============================
-// APP UTAMA / ROUTING
+// APP UTAMA / AUTH / ROUTING
 // ==============================
 
 function App() {
+  const [authStatus, setAuthStatus] = useState("checking");
+  const [username, setUsername] = useState("");
+
+  // CEK AUTHENTICATION SAAT APLIKASI DIBUKA
+  useEffect(() => {
+    let mounted = true;
+
+    async function checkAuthentication() {
+      if (!isAuthenticated()) {
+        if (mounted) {
+          setAuthStatus("unauthenticated");
+          setUsername("");
+        }
+
+        return;
+      }
+
+      try {
+        const user = await getCurrentUser();
+
+        if (mounted) {
+          setUsername(user.username || "");
+          setAuthStatus("authenticated");
+        }
+      } catch {
+        logout();
+
+        if (mounted) {
+          setUsername("");
+          setAuthStatus("unauthenticated");
+        }
+      }
+    }
+
+    checkAuthentication();
+
+    // Listener token invalid atau expired
+    const handleUnauthorized = () => {
+      logout();
+      setUsername("");
+      setAuthStatus("unauthenticated");
+    };
+
+    window.addEventListener("yudis-finance-unauthorized", handleUnauthorized);
+
+    return () => {
+      mounted = false;
+
+      window.removeEventListener(
+        "yudis-finance-unauthorized",
+        handleUnauthorized,
+      );
+    };
+  }, []);
+
+  // LOGIN BERHASIL
+  async function handleLoginSuccess() {
+    try {
+      const user = await getCurrentUser();
+
+      setUsername(user.username || "");
+      setAuthStatus("authenticated");
+    } catch {
+      logout();
+      setUsername("");
+      setAuthStatus("unauthenticated");
+    }
+  }
+
+  // LOGOUT
+  function handleLogout() {
+    logout();
+    setUsername("");
+    setAuthStatus("unauthenticated");
+  }
+
+  // LOADING PEMERIKSAAN LOGIN
+  if (authStatus === "checking") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gray-50">
+        <div className="flex flex-col items-center gap-3 text-gray-500">
+          <LoaderCircle size={32} className="animate-spin text-emerald-600" />
+
+          <p className="text-sm">Memeriksa sesi login...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // BELUM LOGIN
+  if (authStatus !== "authenticated") {
+    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+  }
+
+  // SUDAH LOGIN
   return (
     <div className="min-h-screen bg-gray-50">
-      <Sidebar />
+      <Sidebar onLogout={handleLogout} username={username} />
 
       <main className="min-h-screen lg:ml-64">
         <Routes>
-          <Route path="/" element={<DashboardPage />} />
+          <Route
+            path="/"
+            element={
+              <DashboardPage username={username} onLogout={handleLogout} />
+            }
+          />
+
           <Route path="/transactions" element={<RealTransactionsPage />} />
+
           <Route path="/savings" element={<RealSavingsPage />} />
+
           <Route path="/reports" element={<ReportsPage />} />
+
           <Route path="/categories" element={<CategoriesPage />} />
+
           <Route path="/settings" element={<SettingsPage />} />
+
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
     </div>
